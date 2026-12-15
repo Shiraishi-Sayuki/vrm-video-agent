@@ -1,0 +1,21 @@
+{
+  "name": "vrm-video-renderer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json && esbuild dist/main.js --bundle --format=esm --outfile=dist/bundle.js --platform=browser && esbuild dist/driver.js --bundle --platform=node --format=esm --outfile=dist/driver.bundle.mjs --external:playwright --external:node:*",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@pixiv/three-vrm": "^3.6.1",
+    "three": "^0.171.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/three": "^0.171.0",
+    "esbuild": "^0.24.0",
+    "playwright": "^1.49.0",
+    "typescript": "^5.7.2"
+  }
+}

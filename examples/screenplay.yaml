@@ -1,0 +1,87 @@
+project:
+  title: "vrm-video demo"
+  resolution: [1280, 720]
+  fps: 24
+  seed: 42
+  tts:
+    chain: [piper, edge_tts, elevenlabs]
+    default_voice: "en_US-amy-medium"
+    rate: 1.0
+    cache_dir: ".cache/tts"
+  render:
+    engine: playwright-chromium
+    headless: true
+    gpu: auto
+    timeout_s: 900
+  edit:
+    transition: cut
+    transition_duration: 0.4
+    loudness_normalize: true
+    caption_mode: burned
+    export_webm: false
+    title: "vrm-video demo"
+    title_duration: 2.2
+  review:
+    auto_fix: true
+    max_loops: 2
+
+characters:
+  - id: hero
+    vrm: assets/hero.vrm
+    voice: "en_US-amy-medium"
+    default_emotion: happy
+
+scene:
+  environment: studio
+  hdri: assets/studio.hdr
+  ground: { size: 20, color: "#3a3a44" }
+  atmosphere:
+    fog: 0.03
+    exposure: 1.05
+    time_of_day: evening
+    bloom: 0.35
+    vignette: 0.3
+    grain: 0.05
+    rim_light: true
+  music: assets/music.wav
+
+beats:
+  - id: b1
+    shot: wide
+    camera: { move: dolly_in, from: [0, 1.7, 4.6], to: [0, 1.6, 3.0] }
+    character: hero
+    action: walk_to
+    target: [0, 0, 0.6]
+    emotion: happy
+    gesture: wave
+    line: "Hello! Welcome to the demo."
+    sfx: [footsteps, chime]
+    duration: auto
+
+  - id: b2
+    shot: close_up
+    character: hero
+    emotion: surprised
+    gesture: point
+    line: "Look at this!"
+    sfx: [whoosh]
+    duration: auto
+
+  - id: b3
+    shot: medium
+    camera: { move: orbit, orbit_deg: 25 }
+    character: hero
+    emotion: thoughtful
+    gesture: think
+    line: "Every shot is timed to the voice, then reviewed automatically."
+    sfx: [riser]
+    duration: auto
+
+  - id: b4
+    shot: medium
+    character: hero
+    emotion: relaxed
+    gesture: bow
+    line: "Thanks for watching!"
+    sfx: [chime]
+    duration: auto

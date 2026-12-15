@@ -252,9 +252,9 @@ def make_hdri(dest: Path, width: int = 128, height: int = 64) -> Path:
     m = np.maximum(r, np.maximum(g, b))
     e = np.where(m > 1e-32, np.ceil(np.log2(m)) + 128, 0).astype(int).clip(0, 255)
     scale = np.where(e > 0, 2.0 ** (e - 128) / np.maximum(m, 1e-32), 0.0)
-    rr = (r * scale).astype(int).clip(0, 255)
-    gg = (g * scale).astype(int).clip(0, 255)
-    bb = (b * scale).astype(int).clip(0, 255)
+    rr = np.rint(r * scale).astype(int).clip(0, 255)
+    gg = np.rint(g * scale).astype(int).clip(0, 255)
+    bb = np.rint(b * scale).astype(int).clip(0, 255)
     with open(dest, "wb") as f:
         f.write(f"#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y {height} +X {width}\n".encode())
         for row in range(height):
