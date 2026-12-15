@@ -245,13 +245,17 @@ def make_hdri(dest: Path, width: int = 128, height: int = 64) -> Path:
     sky_bot = np.array([0.85, 0.72, 0.55])
     mix = np.clip(1 - v * 1.6, 0, 1)[..., None]
     rgb = (1 - mix) * sky_bot + mix * sky_top
-    ground = np.clip(-(v - 0.5) * 4, 0, 1)[..., None]
+    # lower hemisphere = dark ground plane (v > 0.5)
+    ground = np.clip((v - 0.5) * 4, 0, 1)[..., None]
     rgb = rgb * (1 - ground) + ground * np.array([0.16, 0.15, 0.15])
     rgb = rgb + sun[..., None] * np.array([1.0, 0.95, 0.85])
     r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
     m = np.maximum(r, np.maximum(g, b))
-    e = np.where(m > 1e-32, np.ceil(np.log2(m)) + 128, 0).astype(int).clip(0, 255)
-    scale = np.where(e > 0, 2.0 ** (e - 128) / np.maximum(m, 1e-32), 0.0)
+    # classic RGBE: e = 128 + ceil(log2 m); bytes = c / 2^(e-128) * 256
+    # (decoders compute c = byte/256 * 2^(e-128))
+    e = np.where(m > 1e-32, 128 + np.ceil(np.log2(np.maximum(m, 1e-32))), 0)
+    e = e.astype(int).clip(0, 255)
+    scale = np.where(e > 0, 256.0 / (2.0 ** (e.astype(float) - 128)), 0.0)
     rr = np.rint(r * scale).astype(int).clip(0, 255)
     gg = np.rint(g * scale).astype(int).clip(0, 255)
     bb = np.rint(b * scale).astype(int).clip(0, 255)
