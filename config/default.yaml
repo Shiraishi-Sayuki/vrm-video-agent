@@ -1,0 +1,32 @@
+project:
+  title: "vrm-video project"
+  resolution: [1280, 720]
+  fps: 30
+  seed: 42
+  tts:
+    chain: [piper, edge_tts, elevenlabs]
+    default_voice: "en_US-amy-medium"
+    out_lufs: -16.0
+  render:
+    engine: playwright-chromium
+    headless: true
+    gpu: auto
+  edit:
+    transition: cut          # cut | crossfade
+    transition_duration: 0.4
+    loudness_normalize: true
+    caption_mode: off        # off | burned
+  review:
+    auto_fix: true
+    max_loops: 2
+
+scene:
+  environment: studio        # studio | outdoor | abstract | custom
+  # hdri: assets/studio.hdr
+  ground:
+    size: 24
+    color: "#3a3a44"
+  fog: 0.02
+  exposure: 1.0
+  time_of_day: evening       # dawn | day | evening | night
+  rim_light: true

@@ -1,0 +1,34 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "vrm-video"
+version = "0.1.0"
+description = "Structured screenplay -> rendered VRM character video (MP4/WebM), agent-friendly."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = [
+    "pydantic>=2.7",
+    "PyYAML>=6.0",
+    "numpy>=1.26",
+    "httpx>=0.27",
+]
+
+[project.optional-dependencies]
+tts = ["piper-tts>=1.2.0", "edge-tts>=6.1.9", "soundfile>=0.12"]
+dev = ["pytest>=8.0", "pytest-timeout>=2.2"]
+
+[project.scripts]
+vrm-video = "vrm_video.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/vrm_video"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+markers = [
+    "slow: end-to-end render tests (deselect with '-m \"not slow\"')",
+]
