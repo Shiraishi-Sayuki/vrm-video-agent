@@ -292,10 +292,14 @@ def cmd_review(args) -> int:
 def cmd_doctor(args) -> int:
     ok = True
 
-    def row(label: str, good: bool, note: str = "") -> None:
+    def row(label: str, good: bool, note: str = "", optional: bool = False) -> None:
         nonlocal ok
-        ok = ok and good
-        print(f"[{'ok' if good else 'MISSING'}] {label}" + (f" - {note}" if note else ""))
+        # Optional components do not fail the check: the router simply skips
+        # them and falls back to the next engine in the chain.
+        if not optional:
+            ok = ok and good
+        tag = "ok" if good else ("skipped" if optional else "MISSING")
+        print(f"[{tag}] {label}" + (f" - {note}" if note else ""))
 
     print("vrm-video doctor")
     import shutil
@@ -328,7 +332,7 @@ def cmd_doctor(args) -> int:
     router = TTSRouter(TTSSettings(), Path(".cache/_doctor"))
     for st in router.status():
         row(f"tts:{st['engine']}", st["available"],
-            "" if st["available"] else "will be skipped in the chain")
+            "" if st["available"] else "not installed; the router falls back", optional=True)
 
     sp_path = Path(args.screenplay) if args.screenplay else None
     if sp_path and sp_path.exists():

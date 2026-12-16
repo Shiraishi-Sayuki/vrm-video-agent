@@ -79,6 +79,12 @@ Cached by sha256(text|voice|emotion|rate) in `project.tts.cache_dir`.
 | `azure` | `AZURE_SPEECH_KEY`+`AZURE_SPEECH_REGION` | SSML styles per emotion |
 | `openai` | `OPENAI_API_KEY` | `gpt-4o-mini-tts` with per-emotion instructions |
 
+Voice ids are provider-specific. The screenplay may name a Piper voice
+(`en_US-amy-medium`); the Edge fallback maps it onto the matching neural
+voice (`en-US-AriaNeural`) instead of failing the whole chain. `vrm-video
+doctor` reports unavailable engines as `[skipped]` — they never fail the
+check, the router just moves to the next engine.
+
 Word timings: engines without timestamps get character-proportional estimates
 refined against the audio energy envelope (`src/vrm_video/audio/align.py`);
 visemes derive from an English letter-cluster map into the VRM presets
@@ -117,9 +123,20 @@ seed and plan. The Python QA loop only re-renders shots it changed.
 - **Ground plane is y=0**; camera presets frame a 1.45 m head height
   (scaled by character `scale`).
 - **Walk speed 1.1 m/s**, turn rate 240 deg/s, arrival snap 6 cm.
+- **Posing is model-independent**: the renderer drives three-vrm's normalized
+  humanoid rig, so any VRM 0.x/1.0 model works regardless of its skeleton
+  names (`J_Bip_R_UpperArm` and friends). The VRM rest pose is a T-pose; the
+  renderer lowers the arms to the sides before gestures are applied.
+- **MToon outlines** are inverted hulls and keep their back-face rendering.
+  Do not force `FrontSide` on every material — the outline shell then covers
+  the character in black.
+- **Spring bones** integrate in world space. Their state is re-seated at the
+  start of every shot, otherwise a character that teleports between shots
+  flings its hair and cloth.
 - **HDRI**: any `.hdr` equirectangular works; `vrm-video sample-assets`
-  writes a tiny procedural one so the example runs offline. For production,
-  drop a real studio HDRI into `examples/assets/studio.hdr`.
+  writes a tiny procedural one so the example runs offline. The generated
+  file uses the flat binary RGBE layout that three.js' `RGBELoader` expects.
+  For production, drop a real studio HDRI into `examples/assets/studio.hdr`.
 - **Exposure**: the sample HDRI is dim; raise `scene.atmosphere.exposure`
   (e.g. 1.5–2.5) or provide a brighter studio HDRI for a well-lit look.
 - **Gestures** are additive pose channels (arm yaw/pitch, hands, lean) with
@@ -145,7 +162,11 @@ records the timeline, seeds, assets and final video hash.
 | `web/dist/... missing` | `npm --prefix web install && npm --prefix web run build` |
 | `libatk-1.0.so.0` on launch | `python -m playwright install-deps chromium` |
 | piper voice download fails | pre-fetch to `~/.cache/vrm-video/piper/<voice>.onnx(.json)` or set `PIPER_VOICE` |
+| all TTS engines failed | the error lists every engine's failure; check the voice id for that provider |
 | black/dark frames | raise `atmosphere.exposure`; check `build/frames/<shot>/` directly; try `render.gpu: off` |
+| character renders black | an outline material was forced to front-face rendering; keep `BackSide` on `isOutline` materials |
+| character in a T-pose | the model was posed by raw bone names; drive the normalized humanoid rig instead |
+| hair flies apart between shots | spring-bone state was not re-seated; call `resetDynamics()` at each shot start |
 | audio ahead of the shot | review auto-extends the shot; see `review.json.findings` |
 | truncated .vrm error | the glb header vs file size is validated; re-copy the file |
 
