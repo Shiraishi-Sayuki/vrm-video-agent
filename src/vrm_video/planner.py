@@ -7,6 +7,7 @@ transitions) and emits a fully self-contained `Plan` (JSON-serializable).
 """
 from __future__ import annotations
 
+import math
 from pathlib import Path
 
 import yaml
@@ -38,11 +39,11 @@ MIN_SHOT = {"wide": 2.0, "medium": 1.8, "close_up": 1.6,
 CAMERA_PRESETS: dict[str, dict] = {
     # distance to subject head, height, lateral offset, fov
     "wide":             {"dist": 4.2, "height": 1.75, "lateral": 0.0, "fov": 55},
-    "medium":           {"dist": 2.7, "height": 1.45, "lateral": 0.35, "fov": 45},
-    "close_up":         {"dist": 1.7, "height": 1.42, "lateral": 0.25, "fov": 38},
-    "extreme_close_up": {"dist": 1.05, "height": 1.45, "lateral": 0.12, "fov": 32},
-    "over_shoulder":    {"dist": 1.9, "height": 1.5, "lateral": 0.85, "fov": 42},
-    "two_shot":         {"dist": 4.0, "height": 1.6, "lateral": 0.0, "fov": 50},
+    "medium":           {"dist": 2.0, "height": 1.45, "lateral": 0.30, "fov": 45},
+    "close_up":         {"dist": 1.4, "height": 1.42, "lateral": 0.22, "fov": 38},
+    "extreme_close_up": {"dist": 0.95, "height": 1.45, "lateral": 0.10, "fov": 32},
+    "over_shoulder":    {"dist": 1.6, "height": 1.5, "lateral": 0.75, "fov": 42},
+    "two_shot":         {"dist": 3.4, "height": 1.6, "lateral": 0.0, "fov": 50},
 }
 
 
@@ -80,7 +81,14 @@ def _camera_plan(beat: Beat, subject: Vec3, char_scale: float) -> CameraPlan:
     elif move == "tilt":
         to = (subject[0] + lat, h + 0.6, subject[2] + d)
     elif move == "orbit":
-        to = (subject[0] - lat - d * 0.45, h, subject[2] + d * 0.9)  # arc endpoint
+        # The renderer orbits around the subject at a constant radius, so the
+        # end point must sit on that circle; derive it from the arc angle.
+        deg = float(cam.get("orbit_deg", 30.0))
+        rad = math.radians(deg)
+        r = math.hypot(base[0] - subject[0], base[2] - subject[2])
+        a0 = math.atan2(base[0] - subject[0], base[2] - subject[2])
+        a1 = a0 + rad
+        to = (subject[0] + math.sin(a1) * r, h, subject[2] + math.cos(a1) * r)
     else:
         to = base
     return CameraPlan(preset=beat.shot, move=move, from_pos=base, to_pos=to,
@@ -199,6 +207,9 @@ def plan_screenplay(sp: Screenplay, root: Path, workdir: Path,
                                     blink_seed=abs(hash(char.id)) % 100000)
             if path:
                 track.path = path
+            else:
+                # Static shots: the character stands at the beat target.
+                track.position = tuple(tgt)
             track.emotions = [(0.0, duration, emotion)]
             track.line = beat.line
             if v:

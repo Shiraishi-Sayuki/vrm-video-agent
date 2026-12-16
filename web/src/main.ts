@@ -89,6 +89,14 @@ export async function renderPlan(
     const dt = 1 / fps;
     const seedState = shot.seed >>> 0;
 
+    // Seed the initial pose, then re-seat the spring bones. Spring bones
+    // integrate in world space, so tails left over from a previous shot (the
+    // character may teleport between shots) would fling hair and cloth.
+    for (const e of entries) {
+      applyPose(e.handle.vrm.scene, e.animator.evaluate(shot, 0), 1.6);
+      e.handle.resetDynamics();
+    }
+
     for (let f = 0; f < totalFrames; f++) {
       const t = f * dt;
       // evaluate characters
@@ -105,6 +113,9 @@ export async function renderPlan(
           const vw = e.lips.weights(t);
           for (const [name, wgt] of Object.entries(vw)) e.handle.setExpression(name, wgt);
         }
+        // Required every frame: uploads MToon material uniforms, applies
+        // spring bones and commits the expression/pose state to the rig.
+        e.handle.update(dt);
       }
       // camera
       const focusNow = entries.length

@@ -286,6 +286,10 @@ class GestureClip(BaseModel):
 class CharacterTrack(BaseModel):
     character_id: str
     path: list[Vec3] = Field(default_factory=list)  # locomotion waypoints
+    # Where the character stands when it does not walk. Without this the
+    # renderer would place it at the world origin while the camera frames the
+    # beat target, leaving the subject off-screen or too far away.
+    position: Vec3 | None = None
     emotions: list[tuple[float, float, EmotionName]] = Field(default_factory=list)
     gestures: list[GestureClip] = Field(default_factory=list)
     line: str | None = None

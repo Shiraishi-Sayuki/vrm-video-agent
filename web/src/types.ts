@@ -23,6 +23,8 @@ export interface GestureClip {
 export interface CharacterTrack {
   character_id: string;
   path: Vec3[];
+  /** Standing position when the character does not walk. */
+  position: Vec3 | null;
   emotions: [number, number, string][];
   gestures: GestureClip[];
   line: string | null;

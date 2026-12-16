@@ -84,9 +84,10 @@ class TTSRouter:
             return SynthesisResult(wav=hit, duration=dur, words=words,
                                    sample_rate=sr, engine="cache", voice=voice)
         last_err: Exception | None = None
+        failures: list[str] = []
         for engine in self.chain:
             if not engine.available():
-                last_err = TTSError(f"{engine.name}: unavailable")
+                failures.append(f"{engine.name}: unavailable")
                 continue
             res: SynthesisResult | None = None
             for attempt in (1, 2):
@@ -95,6 +96,7 @@ class TTSRouter:
                     break
                 except TTSError as e:
                     last_err = e
+                    failures.append(f"{engine.name}: {e}")
                     if attempt == 2:
                         break
                     time.sleep(0.6 * attempt)
@@ -116,7 +118,10 @@ class TTSRouter:
             (self.cache_dir / f"{key}.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1))
             self._log.append(meta)
             return res
-        raise TTSError(f"all TTS engines failed for voice={voice!r}: {last_err}")
+        raise TTSError(
+            f"all TTS engines failed for voice={voice!r}: "
+            + ("; ".join(failures) if failures else "no engines configured")
+            + (f" (last error: {last_err})" if last_err is not None else ""))
 
     def cache_path(self, text: str, voice: str, emotion: str, rate: float) -> Path:
         return self.cache_dir / (self._cache_key(text, voice, emotion, rate) + ".wav")

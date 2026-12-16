@@ -107,19 +107,22 @@ def test_sfx_generation(tmp_path):
 
 def test_hdri_decodes_to_sane_colors(tmp_path):
     hdr = make_hdri(tmp_path / "t.hdr", 64, 32)
-    assert hdr.read_bytes().startswith(b"#?RADIANCE")
-    lines = hdr.read_text(errors="ignore").splitlines()
-    body = [ln for ln in lines if ln and ln[0].isdigit()]
+    raw = hdr.read_bytes()
+    assert raw.startswith(b"#?RADIANCE")
+    # flat binary RGBE payload: 4 bytes per pixel, no ASCII separators
+    _, sep, payload = raw.partition(b"-Y 32 +X 64\n")
+    assert sep
+    assert len(payload) == 64 * 32 * 4
 
-    def px(line: str) -> tuple[float, float, float]:
-        r, g, b, e = (int(x) for x in line.split()[:4])
-        f = 2.0 ** (e - 128)
-        return (r / 256 * f, g / 256 * f, b / 256 * f)
+    def px(index: int) -> tuple[float, float, float]:
+        r, g, b, e = payload[index * 4:index * 4 + 4]
+        f = 2.0 ** (e - 128) / 256.0
+        return (r * f, g * f, b * f)
 
-    top = px(body[6])
+    top = px(6 * 64 + 10)
     assert top[2] > top[0]           # sky top is blue-dominant
     assert 0.1 < max(top) < 2.0      # not black, not blown out
-    ground = px(body[-3])
+    ground = px(30 * 64 + 10)
     assert max(ground) < 0.5         # lower hemisphere darker
 
 

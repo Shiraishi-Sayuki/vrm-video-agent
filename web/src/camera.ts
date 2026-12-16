@@ -15,16 +15,23 @@ export class ShotCamera {
     const u = duration > 0 ? smoothstep(t / duration) : 0;
     const from = plan.from_pos ?? [0, 1.5, 4];
     const to = plan.to_pos ?? from;
+    // Orbit pivots on the subject, not the world origin: the character may
+    // stand anywhere in the scene (e.g. z=0.6), and orbiting the origin
+    // would swing the camera away from the subject.
+    const pivot = focus ?? new THREE.Vector3(
+      plan.look_at ? plan.look_at[0]! : 0,
+      0,
+      plan.look_at ? plan.look_at[2]! : 0);
     let pos: THREE.Vector3;
     if (plan.move === 'orbit') {
-      const a0 = Math.atan2(from[0]! - 0, from[2]! - 0);
+      const a0 = Math.atan2(from[0]! - pivot.x, from[2]! - pivot.z);
       const a1 = a0 + (plan.orbit_deg * Math.PI) / 180;
-      const r0 = Math.hypot(from[0]!, from[2]!);
-      const r1 = Math.hypot(to[0]!, to[2]!);
+      const r0 = Math.hypot(from[0]! - pivot.x, from[2]! - pivot.z);
+      const r1 = Math.hypot(to[0]! - pivot.x, to[2]! - pivot.z);
       const a = a0 + (a1 - a0) * u;
       const r = r0 + (r1 - r0) * u;
       const h = from[1]! + (to[1]! - from[1]!) * u;
-      pos = new THREE.Vector3(Math.sin(a) * r, h, Math.cos(a) * r);
+      pos = new THREE.Vector3(pivot.x + Math.sin(a) * r, h, pivot.z + Math.cos(a) * r);
     } else if (plan.move === 'pan') {
       pos = new THREE.Vector3(from[0]! + (to[0]! - from[0]!) * u, from[1]!, from[2]!);
     } else if (plan.move === 'tilt') {
@@ -55,7 +62,8 @@ export class ShotCamera {
 
 export function headPosition(root: THREE.Object3D | null, fallback: Vec3): THREE.Vector3 {
   if (!root) return new THREE.Vector3(fallback[0], fallback[1], fallback[2]);
-  const head = findByNameIncludes(root, 'head');
+  const holder = root.userData as { vrmHumanoid?: { getNormalizedBoneNode?: (n: string) => THREE.Object3D | null } };
+  const head = holder.vrmHumanoid?.getNormalizedBoneNode?.('head') ?? findByNameIncludes(root, 'head');
   if (head) {
     const v = new THREE.Vector3();
     head.getWorldPosition(v);

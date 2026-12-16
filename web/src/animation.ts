@@ -139,6 +139,10 @@ export class CharacterAnimator {
         out.lArmPitch = Math.sin(phase * Math.PI * 2) * 0.18;
         out.rArmPitch = -Math.sin(phase * Math.PI * 2) * 0.18;
       }
+    } else if (this.track.position) {
+      // Static shot: stand on the beat target so the camera framing matches.
+      const p = this.track.position;
+      out.pos.set(p[0], p[1], p[2]);
     }
 
     // idle breathing/sway (suppressed while walking)
@@ -201,53 +205,124 @@ export class CharacterAnimator {
   }
 }
 
+/**
+ * Bone access for VRM rigs.
+ *
+ * three-vrm exposes a model-independent "normalized humanoid" rig whose
+ * rotations are relative to the model's rest pose. Driving that rig (instead
+ * of guessing raw bone names like `J_Bip_R_UpperArm`) keeps every VRM
+ * compatible: rest = T-pose regardless of the source skeleton.
+ */
+export interface HumanoidRig {
+  /** normalized (rest-relative) bone node, or null when the model lacks it */
+  bone(name: HumanBoneName): THREE.Object3D | null;
+  /** true when the rig is usable (model has a humanoid) */
+  readonly available: boolean;
+}
+
+export type HumanBoneName =
+  | 'hips' | 'spine' | 'chest' | 'neck' | 'head'
+  | 'leftShoulder' | 'leftUpperArm' | 'leftLowerArm' | 'leftHand'
+  | 'rightShoulder' | 'rightUpperArm' | 'rightLowerArm' | 'rightHand'
+  | 'leftUpperLeg' | 'leftLowerLeg' | 'leftFoot'
+  | 'rightUpperLeg' | 'rightLowerLeg' | 'rightFoot';
+
+interface VRMHumanoidLike {
+  getNormalizedBoneNode?: (name: string) => THREE.Object3D | null;
+  getRawBoneNode?: (name: string) => THREE.Object3D | null;
+}
+
+/** Build a rig accessor from a loaded VRM scene (root.userData.vrmHumanoid). */
+export function humanoidRig(root: THREE.Object3D): HumanoidRig {
+  const holder = root.userData as { vrmHumanoid?: VRMHumanoidLike };
+  const humanoid = holder.vrmHumanoid;
+  const get = humanoid?.getNormalizedBoneNode?.bind(humanoid)
+    ?? humanoid?.getRawBoneNode?.bind(humanoid);
+  return {
+    available: typeof get === 'function',
+    bone(name: HumanBoneName): THREE.Object3D | null {
+      if (typeof get !== 'function') return null;
+      return get(name);
+    },
+  };
+}
+
 export function applyPose(root: THREE.Object3D, pose: PoseChannels, heightM: number): void {
   // root is the VRM scene; VRM faces +Z after three-vrm normalization
   root.position.set(pose.pos.x, pose.pos.y + pose.hipY * heightM * 0.1, pose.pos.z);
   root.rotation.y = pose.yaw;
   root.rotation.x = 0;
-  const h = root.userData.hips as THREE.Object3D | undefined;
-  if (h) {
-    h.rotation.x = pose.lean * 0.35;
-    h.rotation.z = pose.sway * 2;
+
+  const rig = humanoidRig(root);
+  // Torso flexion: measured on the normalized rig, a positive X rotation
+  // bends the body forward (the head moves towards +Z).
+  const hips = rig.bone('hips');
+  if (hips) {
+    hips.rotation.x = pose.lean * LEAN_HIPS;
+    hips.rotation.z = pose.sway * 2;
   }
-  const spine = findBone(root, 'spine');
-  if (spine) spine.rotation.z = pose.sway * 1.5;
-  const chest = findBone(root, 'chest');
-  if (chest) chest.rotation.z = pose.shoulderDrop * 0.6;
-  const neck = findBone(root, 'neck');
+  const spine = rig.bone('spine');
+  if (spine) {
+    spine.rotation.x = pose.lean * LEAN_SPINE;
+    spine.rotation.z = pose.sway * 1.5;
+  }
+  const chest = rig.bone('chest');
+  if (chest) {
+    chest.rotation.x = pose.lean * LEAN_CHEST;
+    chest.rotation.z = pose.shoulderDrop * 0.6;
+  }
+  const neck = rig.bone('neck');
   if (neck) {
     neck.rotation.z = pose.headTilt;
-    neck.rotation.x = pose.lean * 0.4;
+    neck.rotation.x = pose.lean * LEAN_NECK;
   }
-  const head = findBone(root, 'head');
+  const head = rig.bone('head');
   if (head) head.rotation.z = pose.headTilt * 0.5;
+
+  // Arms hang at the sides in the VRM rest pose. `yaw` raises the arm away
+  // from the torso (0 = down, 1 = horizontal), `pitch` swings it forward.
+  // Measured on the normalized rig: Z raises/lowers the arm (right arm down
+  // = +Z), Y swings it forward, X does not move the arm at all.
   const arm = (side: 'left' | 'right', yaw: number, pitch: number, drop: number) => {
-    const upper = findBone(root, `upperArm`, side);
+    const upper = rig.bone(side === 'left' ? 'leftUpperArm' : 'rightUpperArm');
     if (!upper) return;
-    // yaw lifts the arm sideways; pitch swings forward; base keeps arm at the torso
-    upper.rotation.z = (side === 'left' ? 1 : -1) * (1.15 - yaw * 1.05) + drop * 0.5;
-    upper.rotation.x = -pitch * 1.35;
+    // The right arm points along -X in the rest pose, the left along +X, so
+    // mirrored rotations need opposite signs.
+    const sign = side === 'left' ? -1 : 1;
+    // rest-pose correction: rotate the arm down from the T-pose by ~70deg
+    upper.rotation.z = sign * (REST_ARM_DOWN - yaw * REST_ARM_RAISE) + drop * 0.5;
+    upper.rotation.y = sign * pitch * REST_ARM_FORWARD;
+    upper.rotation.x = 0;
+    const lower = rig.bone(side === 'left' ? 'leftLowerArm' : 'rightLowerArm');
+    if (lower) {
+      // Bend the elbow a little when the arm reaches forward, so pointing and
+      // thinking gestures read as a bent arm rather than a stiff plank.
+      lower.rotation.y = sign * Math.abs(pitch) * REST_ELBOW;
+      lower.rotation.x = 0;
+      lower.rotation.z = 0;
+    }
   };
   arm('right', pose.rArmYaw, pose.rArmPitch, pose.shoulderDrop);
   arm('left', pose.lArmYaw, pose.lArmPitch, pose.shoulderDrop);
+
   const hand = (side: 'left' | 'right', open: number) => {
-    const h2 = findBone(root, 'hand', side);
+    const h2 = rig.bone(side === 'left' ? 'leftHand' : 'rightHand');
     if (h2) h2.rotation.x = -open * 0.25;
   };
   hand('right', pose.rHand);
   hand('left', pose.lHand);
 }
 
-function findBone(root: THREE.Object3D, name: string, side?: 'left' | 'right'): THREE.Object3D | null {
-  let found: THREE.Object3D | null = null;
-  root.traverse((o) => {
-    if (found || !(o as THREE.Bone).isBone) return;
-    const n = o.name.toLowerCase();
-    const want = side ? `${side}${name}` : name;
-    if (n === want || n === `${side}_${name}` || n === `${name}_${side}` || (!side && n.includes(name))) {
-      if (!side || n.includes(side)) found = o;
-    }
-  });
-  return found;
-}
+// Arm angles on the normalized rig (radians). The VRM rest pose is a T-pose,
+// so the arms must be rotated down towards the hips before gestures apply.
+const REST_ARM_DOWN = 1.22;    // ~70deg: arms resting alongside the torso
+const REST_ARM_RAISE = 1.05;  // rotation back towards horizontal at full yaw
+const REST_ARM_FORWARD = 1.25; // forward swing at full pitch
+const REST_ELBOW = 0.45;      // elbow bend at full forward pitch
+
+// Torso flexion per unit of `lean` (radians). A lean of 1 bows the upper body
+// forward by roughly 45 degrees in total.
+const LEAN_HIPS = 0.55;
+const LEAN_SPINE = 0.75;
+const LEAN_CHEST = 0.55;
+const LEAN_NECK = 0.30;

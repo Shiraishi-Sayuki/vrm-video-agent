@@ -230,6 +230,10 @@ def make_hdri(dest: Path, width: int = 128, height: int = 64) -> Path:
 
     Keeps the example self-contained; replace with a real studio HDRI for
     production renders (see README).
+
+    The pixel payload is written in the *flat binary* RGBE layout that
+    three.js' RGBELoader expects: each pixel is 4 raw bytes (R, G, B, E)
+    with no separators. ASCII digits are not a valid RGBE payload.
     """
     import numpy as np
 
@@ -259,11 +263,10 @@ def make_hdri(dest: Path, width: int = 128, height: int = 64) -> Path:
     rr = np.rint(r * scale).astype(int).clip(0, 255)
     gg = np.rint(g * scale).astype(int).clip(0, 255)
     bb = np.rint(b * scale).astype(int).clip(0, 255)
+    pixels = np.stack([rr, gg, bb, e], axis=-1).astype(np.uint8)
     with open(dest, "wb") as f:
         f.write(f"#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y {height} +X {width}\n".encode())
-        for row in range(height):
-            px = " ".join(f"{rr[row][c]} {gg[row][c]} {bb[row][c]} {e[row][c]}" for c in range(width))
-            f.write((px + "\n").encode("ascii"))
+        f.write(pixels.tobytes())
     return dest
 
 
