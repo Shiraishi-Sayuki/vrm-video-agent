@@ -49,6 +49,29 @@ def resolve_all(sp: Screenplay, root: Path) -> dict[str, str]:
         put("hdri", str(resolve(sp.scene.hdri, root)))
     for i, prop in enumerate(sp.scene.props):
         put(f"prop:{i}", str(resolve(prop.asset, root)))
+
+    # Generated graphs can introduce assets both globally and inside beat
+    # edits. The scene compiler writes absolute paths into each shot; this
+    # inventory additionally preserves every source in plan.json/manifests.
+    def put_node(scope: str, node) -> None:
+        if node.kind == "asset" and node.asset:
+            put(f"scene:{scope}:{node.id}", str(resolve(node.asset, root)))
+
+    if sp.scene.graph:
+        for node in sp.scene.graph.nodes:
+            put_node("base", node)
+    for beat in sp.beats:
+        edit = beat.scene
+        if not edit:
+            continue
+        if edit.replace:
+            for node in edit.replace.nodes:
+                put_node(beat.id, node)
+        for node in edit.add:
+            put_node(beat.id, node)
+        for patch in edit.update:
+            if patch.asset:
+                put(f"scene:{beat.id}:{patch.id}", str(resolve(patch.asset, root)))
     if sp.scene.music:
         put("music", str(resolve(sp.scene.music, root)))
     return out

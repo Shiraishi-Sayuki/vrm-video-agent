@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "build": "tsc -p tsconfig.json && esbuild dist/main.js --bundle --format=esm --outfile=dist/bundle.js --platform=browser && esbuild dist/driver.js --bundle --platform=node --format=esm --outfile=dist/driver.bundle.mjs --external:playwright --external:node:*",
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "npm run build && node --test tests/*.test.mjs"
   },
   "dependencies": {
     "@pixiv/three-vrm": "^3.6.1",

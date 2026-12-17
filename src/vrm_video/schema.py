@@ -7,13 +7,16 @@ from __future__ import annotations
 
 import math
 import re
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel, BeforeValidator, ConfigDict, Field, field_validator, model_validator,
+)
 
 Vec3 = tuple[float, float, float]
 
 EnvironmentKind = Literal["studio", "outdoor", "abstract", "custom"]
+SceneNodeKind = Literal["box", "cylinder", "sphere", "torus", "asset"]
 ShotKind = Literal[
     "wide", "medium", "close_up", "extreme_close_up", "over_shoulder", "two_shot"
 ]
@@ -43,6 +46,15 @@ def _parse_vec3(v: Any) -> Vec3:
             raise ValueError(f"expected 3 components, got {parts!r}")
         return tuple(float(p) for p in parts)  # type: ignore[return-value]
     raise ValueError("expected [x, y, z] or 'x y z'")
+
+
+def _parse_color(v: Any) -> str:
+    if not isinstance(v, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", v):
+        raise ValueError("color must be a six-digit hex value such as '#4b6cb7'")
+    return v.lower()
+
+
+ColorStr = Annotated[str, BeforeValidator(_parse_color)]
 
 
 class TTSSettings(BaseModel):
@@ -134,11 +146,56 @@ class CharacterSpec(BaseModel):
     look_at: str | None = None  # 'camera' | character id | null
 
 
+class SceneContextSpec(BaseModel):
+    """Creative brief the agent uses to author an original scene graph.
+
+    Context is intentionally free-form: it guides the agent, while the explicit
+    geometry and lighting fields below are the deterministic renderer contract.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    description: str = Field(default="", max_length=2000)
+    location: str = Field(default="", max_length=200)
+    mood: str = Field(default="neutral", max_length=200)
+    style: str = Field(default="cinematic 3D", max_length=200)
+
+
+class SkySpec(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    top_color: ColorStr = "#17243c"
+    horizon_color: ColorStr = "#52647f"
+    bottom_color: ColorStr = "#17191f"
+
+
 class GroundSpec(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    size: float = 24.0
-    color: str = "#3a3a44"
+    size: float = Field(default=24.0, gt=0.0, le=1000.0)
+    color: ColorStr = "#3a3a44"
+    roughness: float = Field(default=0.92, ge=0.0, le=1.0)
+    metalness: float = Field(default=0.02, ge=0.0, le=1.0)
+
+
+class LightingSpec(BaseModel):
+    """Explicit three-point lighting; positions and intensities are editable."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    key_color: ColorStr = "#fff4e0"
+    key_intensity: float = Field(default=2.2, ge=0.0, le=20.0)
+    key_position: Vec3 = (4.0, 6.0, 4.0)
+    fill_color: ColorStr = "#9cb5e8"
+    fill_intensity: float = Field(default=0.85, ge=0.0, le=10.0)
+    rim_color: ColorStr = "#dfe8ff"
+    rim_intensity: float = Field(default=1.1, ge=0.0, le=20.0)
+    rim_position: Vec3 = (-2.5, 2.4, -3.2)
+
+    @field_validator("key_position", "rim_position", mode="before")
+    @classmethod
+    def _v(cls, v: Any) -> Vec3:
+        return _parse_vec3(v)
 
 
 class AtmosphereSpec(BaseModel):
@@ -152,6 +209,63 @@ class AtmosphereSpec(BaseModel):
     grain: float = Field(default=0.05, ge=0.0, le=0.5)
     dof: bool = False
     rim_light: bool = True
+
+
+class SceneContextUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    description: str | None = Field(default=None, max_length=2000)
+    location: str | None = Field(default=None, max_length=200)
+    mood: str | None = Field(default=None, max_length=200)
+    style: str | None = Field(default=None, max_length=200)
+
+
+class SkyUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    top_color: ColorStr | None = None
+    horizon_color: ColorStr | None = None
+    bottom_color: ColorStr | None = None
+
+
+class GroundUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    size: float | None = Field(default=None, gt=0.0, le=1000.0)
+    color: ColorStr | None = None
+    roughness: float | None = Field(default=None, ge=0.0, le=1.0)
+    metalness: float | None = Field(default=None, ge=0.0, le=1.0)
+
+
+class LightingUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    key_color: ColorStr | None = None
+    key_intensity: float | None = Field(default=None, ge=0.0, le=20.0)
+    key_position: Vec3 | None = None
+    fill_color: ColorStr | None = None
+    fill_intensity: float | None = Field(default=None, ge=0.0, le=10.0)
+    rim_color: ColorStr | None = None
+    rim_intensity: float | None = Field(default=None, ge=0.0, le=20.0)
+    rim_position: Vec3 | None = None
+
+    @field_validator("key_position", "rim_position", mode="before")
+    @classmethod
+    def _v(cls, v: Any) -> Vec3 | None:
+        return None if v is None else _parse_vec3(v)
+
+
+class AtmosphereUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    fog: float | None = Field(default=None, ge=0.0, le=1.0)
+    exposure: float | None = Field(default=None, gt=0.0, le=4.0)
+    time_of_day: TimeOfDay | None = None
+    bloom: float | None = Field(default=None, ge=0.0, le=2.0)
+    vignette: float | None = Field(default=None, ge=0.0, le=1.0)
+    grain: float | None = Field(default=None, ge=0.0, le=0.5)
+    dof: bool | None = None
+    rim_light: bool | None = None
 
 
 class PropSpec(BaseModel):
@@ -168,9 +282,152 @@ class PropSpec(BaseModel):
         return _parse_vec3(v)
 
 
+class SceneNodeSpec(BaseModel):
+    """One agent-authored object in a generated scene.
+
+    Primitive geometry uses a unit shape scaled in metres. Asset nodes load a
+    local GLB/GLTF and keep its embedded materials. No executable scene code is
+    accepted in screenplay YAML.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(min_length=1, max_length=100, pattern=r"^[A-Za-z0-9_.-]+$")
+    kind: SceneNodeKind
+    role: str = Field(default="", max_length=200)
+    asset: str | None = None
+    position: Vec3 = (0.0, 0.0, 0.0)
+    rotation: Vec3 = (0.0, 0.0, 0.0)  # XYZ Euler degrees
+    scale: Vec3 = (1.0, 1.0, 1.0)
+    color: ColorStr = "#808080"
+    roughness: float = Field(default=0.8, ge=0.0, le=1.0)
+    metalness: float = Field(default=0.0, ge=0.0, le=1.0)
+    emissive: ColorStr | None = None
+    emissive_intensity: float = Field(default=0.0, ge=0.0, le=20.0)
+    opacity: float = Field(default=1.0, gt=0.0, le=1.0)
+    cast_shadow: bool = True
+    receive_shadow: bool = True
+    tags: list[str] = Field(default_factory=list, max_length=16)
+
+    @field_validator("position", "rotation", "scale", mode="before")
+    @classmethod
+    def _v(cls, v: Any) -> Vec3:
+        return _parse_vec3(v)
+
+    @field_validator("scale")
+    @classmethod
+    def _positive_scale(cls, v: Vec3) -> Vec3:
+        if any(n <= 0 for n in v):
+            raise ValueError("scene node scale components must be > 0")
+        return v
+
+    @model_validator(mode="after")
+    def _asset_kind(self) -> "SceneNodeSpec":
+        if self.kind == "asset" and not self.asset:
+            raise ValueError(f"scene node {self.id!r}: kind 'asset' needs asset")
+        if self.kind != "asset" and self.asset:
+            raise ValueError(f"scene node {self.id!r}: asset is only valid for kind 'asset'")
+        return self
+
+
+class SceneNodeUpdate(BaseModel):
+    """Partial node patch; only explicitly supplied fields are changed."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(min_length=1, max_length=100, pattern=r"^[A-Za-z0-9_.-]+$")
+    kind: SceneNodeKind | None = None
+    role: str | None = Field(default=None, max_length=200)
+    asset: str | None = None
+    position: Vec3 | None = None
+    rotation: Vec3 | None = None
+    scale: Vec3 | None = None
+    color: ColorStr | None = None
+    roughness: float | None = Field(default=None, ge=0.0, le=1.0)
+    metalness: float | None = Field(default=None, ge=0.0, le=1.0)
+    emissive: ColorStr | None = None
+    emissive_intensity: float | None = Field(default=None, ge=0.0, le=20.0)
+    opacity: float | None = Field(default=None, gt=0.0, le=1.0)
+    cast_shadow: bool | None = None
+    receive_shadow: bool | None = None
+    tags: list[str] | None = Field(default=None, max_length=16)
+
+    @field_validator("position", "rotation", "scale", mode="before")
+    @classmethod
+    def _v(cls, v: Any) -> Vec3 | None:
+        return None if v is None else _parse_vec3(v)
+
+    @field_validator("scale")
+    @classmethod
+    def _positive_scale(cls, v: Vec3 | None) -> Vec3 | None:
+        if v is not None and any(n <= 0 for n in v):
+            raise ValueError("scene node scale components must be > 0")
+        return v
+
+
+class SceneGraphSpec(BaseModel):
+    """Renderer-independent environment designed by the agent."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    sky: SkySpec = Field(default_factory=SkySpec)
+    ground: GroundSpec = Field(default_factory=GroundSpec)
+    lighting: LightingSpec = Field(default_factory=LightingSpec)
+    atmosphere: AtmosphereSpec = Field(default_factory=AtmosphereSpec)
+    nodes: list[SceneNodeSpec] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _unique_nodes(self) -> "SceneGraphSpec":
+        ids = [n.id for n in self.nodes]
+        if len(ids) != len(set(ids)):
+            raise ValueError("scene graph node ids must be unique")
+        return self
+
+
+class SceneOverrideSpec(BaseModel):
+    """Deterministic per-beat scene edit applied to the inherited base graph."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    context: SceneContextUpdate | None = None
+    replace: SceneGraphSpec | None = None
+    sky: SkyUpdate | None = None
+    ground: GroundUpdate | None = None
+    lighting: LightingUpdate | None = None
+    atmosphere: AtmosphereUpdate | None = None
+    add: list[SceneNodeSpec] = Field(default_factory=list)
+    update: list[SceneNodeUpdate] = Field(default_factory=list)
+    remove: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _unambiguous_operations(self) -> "SceneOverrideSpec":
+        groups = {
+            "add": {n.id for n in self.add},
+            "update": {n.id for n in self.update},
+            "remove": set(self.remove),
+        }
+        for name, ids in groups.items():
+            source = getattr(self, name)
+            if len(ids) != len(source):
+                raise ValueError(f"duplicate scene node ids in {name}")
+        names = list(groups)
+        for i, left in enumerate(names):
+            for right in names[i + 1:]:
+                both = groups[left] & groups[right]
+                if both:
+                    raise ValueError(
+                        f"scene node ids cannot appear in both {left} and {right}: {sorted(both)}"
+                    )
+        return self
+
+
 class SceneSpec(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    # New work: context + graph. Legacy fields below remain readable so older
+    # screenplays and saved plans continue to render unchanged.
+    context: SceneContextSpec = Field(default_factory=SceneContextSpec)
+    graph: SceneGraphSpec | None = None
     environment: EnvironmentKind = "studio"
     hdri: str | None = None
     props: list[PropSpec] = Field(default_factory=list)
@@ -192,6 +449,8 @@ class Beat(BaseModel):
     character: str | None = None
     action: str | None = None
     target: Vec3 | None = None
+    visual_intent: str | None = Field(default=None, max_length=1000)
+    scene: SceneOverrideSpec | None = None
 
     @field_validator("target", mode="before")
     @classmethod
@@ -328,6 +587,9 @@ class ShotPlan(BaseModel):
     transition_in: TransitionKind = "cut"
     transition_duration: float = 0.4
     camera: CameraPlan
+    scene_context: SceneContextSpec = Field(default_factory=SceneContextSpec)
+    scene_graph: SceneGraphSpec | None = None
+    visual_intent: str | None = None
     environment: EnvironmentKind
     hdri: str | None = None
     props: list[PropSpec] = Field(default_factory=list)

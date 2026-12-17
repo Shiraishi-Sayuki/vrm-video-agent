@@ -17,6 +17,7 @@ from .audio import align as align_mod
 from .motion import emotion as emotion_mod
 from .motion import gestures as gestures_mod
 from .motion import locomotion as loco_mod
+from .render import scene_env
 from .schema import (
     Beat, CameraPlan, CharacterTrack, GestureClip, Plan, PlanMeta, SfxClip,
     Screenplay, ShotPlan, Vec3, WordTiming, clamp,
@@ -114,6 +115,11 @@ def plan_screenplay(sp: Screenplay, root: Path, workdir: Path,
     root = Path(root)
     workdir = Path(workdir)
     (workdir / "audio").mkdir(parents=True, exist_ok=True)
+    # Scene generation is already expressed as data by the agent. Compile and
+    # validate every per-beat edit before doing expensive/network TTS work.
+    compiled_scenes = [
+        scene_env.compile_scene(sp.scene, beat.scene, root) for beat in sp.beats
+    ]
     assets = resolve_all(sp, root)
 
     from .tts.router import TTSRouter
@@ -154,6 +160,7 @@ def plan_screenplay(sp: Screenplay, root: Path, workdir: Path,
     edit = sp.project.edit
     for i, beat in enumerate(sp.beats):
         log(f"plan shot {beat.id}")
+        compiled_scene = compiled_scenes[i]
         char = chars.get(beat.character) if beat.character else None
         scale = char.scale if char else 1.0
         start_pos = prev_pos.get(beat.character, (0.0, 0.0, 0.0)) if char else (0.0, 0.0, 0.0)
@@ -262,9 +269,13 @@ def plan_screenplay(sp: Screenplay, root: Path, workdir: Path,
             transition_in=transition_in,  # type: ignore[arg-type]
             transition_duration=edit.transition_duration,
             camera=_camera_plan(beat, tgt, scale),
+            scene_context=compiled_scene.context,
+            scene_graph=compiled_scene.graph,
+            visual_intent=beat.visual_intent,
             environment=sp.scene.environment, hdri=assets.get("hdri") or sp.scene.hdri,
-            props=list(sp.scene.props), ground=sp.scene.ground,
-            atmosphere=sp.scene.atmosphere, tracks=tracks, sfx=sfx,
+            props=[p.model_copy(deep=True) for p in sp.scene.props],
+            ground=compiled_scene.ground,
+            atmosphere=compiled_scene.atmosphere, tracks=tracks, sfx=sfx,
             title=edit.title if i == 0 and edit.title else None,
             caption=(beat.line if edit.caption_mode == "burned" and beat.line else None),
             seed=sp.project.seed + i,

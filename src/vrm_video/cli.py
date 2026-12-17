@@ -1,7 +1,8 @@
-"""vrm-video CLI: build | render | edit | review | doctor | sample-assets.
+"""vrm-video CLI: context | build | render | edit | review | doctor.
 
-Pipeline (build = all): ingest -> plan -> voice -> align -> render -> edit
--> review -> correct (max 2 loops).
+Pipeline (build = all): ingest -> scene graph -> plan -> voice -> align ->
+render -> edit -> review -> correct (max 2 loops). ``context`` compiles and
+previews agent-authored environments without TTS or WebGL.
 """
 from __future__ import annotations
 
@@ -343,13 +344,37 @@ def cmd_doctor(args) -> int:
                     f"v{summary['version']}, {summary['meshes']} meshes")
             except AssetError as e:
                 row(f"vrm {vrmp.name}", False, str(e))
-        from .render.scene_env import validate_scene
+        from .render.scene_env import validate_screenplay_scenes
 
         sp = _load(sp_path)
-        for p in validate_scene(sp.scene, _root_of(sp_path)):
-            row(f"scene: {p}", False)
+        for problem in dict.fromkeys(validate_screenplay_scenes(sp, _root_of(sp_path))):
+            row(f"scene: {problem}", False)
     print("OK" if ok else "PROBLEMS FOUND")
     return 0 if ok else 1
+
+
+def cmd_context(args) -> int:
+    """Compile agent-designed scenes and write voice-free preview artifacts."""
+    screenplay = Path(args.screenplay)
+    sp = _load(screenplay)
+    root = _root_of(screenplay)
+    if args.json:
+        from .scene_context import build_scene_context
+
+        print(json.dumps(build_scene_context(sp, root), indent=2))
+        return 0
+    out = Path(args.out or (root / "build"))
+    from .scene_context import write_scene_context
+
+    paths = write_scene_context(sp, root, out)
+    print(f"scene context: {len(sp.beats)} beats; no TTS or WebGL used")
+    for kind, path in paths.items():
+        print(f"{kind}: {path}")
+    if sp.scene.graph:
+        print(f"generated graph: {len(sp.scene.graph.nodes)} base nodes")
+    else:
+        print("legacy scene: add scene.context + scene.graph for a generated environment")
+    return 0
 
 
 def cmd_sample_assets(args) -> int:
@@ -364,6 +389,15 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="vrm-video", description=__doc__)
     ap.add_argument("--version", action="version", version="vrm-video 0.1.0")
     sub = ap.add_subparsers(dest="cmd", required=True)
+
+    p = sub.add_parser(
+        "context", aliases=["scene-context"],
+        help="compile generated scene graphs and preview context without TTS",
+    )
+    p.add_argument("screenplay")
+    p.add_argument("-o", "--out", help="artifact dir (default <screenplay dir>/build)")
+    p.add_argument("--json", action="store_true", help="print resolved context JSON to stdout")
+    p.set_defaults(fn=cmd_context)
 
     p = sub.add_parser("build", help="full pipeline: plan -> render -> edit -> review")
     p.add_argument("screenplay")

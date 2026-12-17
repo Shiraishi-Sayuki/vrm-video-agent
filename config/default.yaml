@@ -21,12 +21,37 @@ project:
     max_loops: 2
 
 scene:
-  environment: studio        # studio | outdoor | abstract | custom
-  # hdri: assets/studio.hdr
-  ground:
-    size: 24
-    color: "#3a3a44"
-  fog: 0.02
-  exposure: 1.0
-  time_of_day: evening       # dawn | day | evening | night
-  rim_light: true
+  # Replace this neutral starting brief and graph for every new story. The
+  # agent designs geometry, layout, materials, sky, and light from the user's
+  # context; it does not select a stock studio/outdoor environment.
+  context:
+    location: "A neutral performance space"
+    description: "An open, uncluttered place for a speaker; replace with story-specific details."
+    mood: "neutral and focused"
+    style: "clean cinematic 3D"
+  graph:
+    sky:
+      top_color: "#17243c"
+      horizon_color: "#52647f"
+      bottom_color: "#17191f"
+    ground:
+      size: 24
+      color: "#292e38"
+      roughness: 0.92
+      metalness: 0.02
+    lighting:
+      key_color: "#fff4e0"
+      key_intensity: 2.2
+      key_position: [4, 6, 4]
+      fill_color: "#9cb5e8"
+      fill_intensity: 0.85
+      rim_color: "#dfe8ff"
+      rim_intensity: 1.1
+      rim_position: [-2.5, 2.4, -3.2]
+    atmosphere:
+      fog: 0.02
+      exposure: 1.0
+      bloom: 0.35
+      vignette: 0.3
+      grain: 0.05
+    nodes: []             # agent-authored box/cylinder/sphere/torus/asset nodes

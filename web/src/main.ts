@@ -122,8 +122,9 @@ export async function renderPlan(
         ? headPosition(entries[0]!.handle.vrm.scene, shot.camera.look_at ?? [0, 1.4, 0])
         : focus;
       shotCam.update(shot.camera, t, shot.duration, focusNow);
-      // atmosphere rig follows the primary character
-      if (entries.length) {
+      // Only legacy scenes use the time-of-day follow rig. Generated graph
+      // lights are explicit world-space data and must not be overwritten.
+      if (entries.length && !shot.scene_graph) {
         applyRig(shot, { key: env.sun, fill: env.hemi, rim: env.rim },
                  firstPose ? firstPose.pos : focusNow);
       }

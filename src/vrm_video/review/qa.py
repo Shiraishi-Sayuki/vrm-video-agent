@@ -130,6 +130,18 @@ def check_camera(plan: Plan) -> list[QAFinding]:
 def check_scene(plan: Plan) -> list[QAFinding]:
     out: list[QAFinding] = []
     for shot in plan.shots:
+        if shot.scene_graph:
+            for node in shot.scene_graph.nodes:
+                if node.kind == "asset" and node.asset and not Path(node.asset).is_file():
+                    out.append(QAFinding(
+                        code="missing_scene_asset", severity="error",
+                        message=f"shot {shot.id}: scene node {node.id!r} asset missing "
+                                f"{node.asset}",
+                        shot_id=shot.id, fixable=False,
+                    ))
+            # A generated graph replaces, rather than supplements, legacy
+            # ground/HDRI/props; do not validate irrelevant fallback fields.
+            continue
         if shot.hdri:
             p = Path(shot.hdri)
             if not p.exists():

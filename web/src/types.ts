@@ -49,6 +49,49 @@ export interface AtmosphereSpec {
   bloom: number; vignette: number; grain: number; dof: boolean; rim_light: boolean;
 }
 
+export interface SceneContextSpec {
+  description: string; location: string; mood: string; style: string;
+}
+
+export interface SkySpec { top_color: string; horizon_color: string; bottom_color: string }
+
+export interface GroundSpec {
+  size: number; color: string; roughness: number; metalness: number;
+}
+
+export interface LightingSpec {
+  key_color: string; key_intensity: number; key_position: Vec3;
+  fill_color: string; fill_intensity: number;
+  rim_color: string; rim_intensity: number; rim_position: Vec3;
+}
+
+export interface SceneNode {
+  id: string;
+  kind: 'box' | 'cylinder' | 'sphere' | 'torus' | 'asset';
+  role: string;
+  asset: string | null;
+  position: Vec3;
+  rotation: Vec3;
+  scale: Vec3;
+  color: string;
+  roughness: number;
+  metalness: number;
+  emissive: string | null;
+  emissive_intensity: number;
+  opacity: number;
+  cast_shadow: boolean;
+  receive_shadow: boolean;
+  tags: string[];
+}
+
+export interface SceneGraph {
+  sky: SkySpec;
+  ground: GroundSpec;
+  lighting: LightingSpec;
+  atmosphere: AtmosphereSpec;
+  nodes: SceneNode[];
+}
+
 export interface ShotPlan {
   id: string;
   index: number;
@@ -58,10 +101,13 @@ export interface ShotPlan {
   transition_in: 'cut' | 'crossfade';
   transition_duration: number;
   camera: CameraPlan;
+  scene_context?: SceneContextSpec;
+  scene_graph?: SceneGraph | null;
+  visual_intent?: string | null;
   environment: 'studio' | 'outdoor' | 'abstract' | 'custom';
   hdri: string | null;
   props: PropSpec[];
-  ground: { size: number; color: string };
+  ground: GroundSpec;
   atmosphere: AtmosphereSpec;
   tracks: CharacterTrack[];
   sfx: SfxClip[];

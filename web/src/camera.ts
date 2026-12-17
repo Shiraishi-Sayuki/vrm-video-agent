@@ -6,7 +6,7 @@ import { smoothstep } from './types.js';
 export class ShotCamera {
   private cam: THREE.PerspectiveCamera;
   constructor(aspect: number, fov: number) {
-    this.cam = new THREE.PerspectiveCamera(fov, aspect, 0.05, 200);
+    this.cam = new THREE.PerspectiveCamera(fov, aspect, 0.05, 1000);
   }
   get object(): THREE.PerspectiveCamera { return this.cam; }
 
